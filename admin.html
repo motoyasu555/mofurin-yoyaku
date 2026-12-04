@@ -212,7 +212,7 @@ function renderSel() {
     rs.forEach(function (r) {
       const e = document.createElement('div');
       e.className = 'rsvline';
-      e.textContent = '📌 予約 ' + r.start + '〜' + r.end + '　' + r.menu + ' / ' + r.name + ' 様';
+      e.textContent = '📌 予約 ' + r.start + '〜' + r.end + '　' + r.menu + ' / ' + r.name + ' 様' + (r.tel ? '　☎ ' + r.tel : '');
       c.appendChild(e);
     });
     det.appendChild(c);
