@@ -43,6 +43,15 @@
   .item { display:flex; justify-content:space-between; align-items:center; gap:8px; padding:9px 0; border-top:1px solid var(--line); font-size:14px; }
   .del { border:none; background:#fdeaea; color:#d33; border-radius:8px; padding:7px 12px; font-size:13px; flex:none; }
   .rsvline { font-size:13px; color:var(--brand-d); padding:6px 0 0; }
+  .rsvline.cx, .rl.cx .who { color:#aaa; text-decoration:line-through; }
+  .rl { padding:9px 0; border-top:1px solid var(--line); font-size:14px; line-height:1.55; }
+  .rl:first-of-type { border-top:none; }
+  .rl .when { font-weight:bold; }
+  .rl .who { color:var(--txt); }
+  .rl .sub { color:var(--sub); font-size:12px; }
+  .rl .cxtag { display:inline-block; background:#eee; color:#888; font-size:11px; border-radius:6px; padding:1px 6px; margin-left:6px; text-decoration:none; font-weight:normal; }
+  .rl a { color:var(--brand-d); }
+  .tabs { display:flex; gap:6px; margin-bottom:6px; }
   .msg { text-align:center; padding:28px 16px; line-height:1.8; white-space:pre-line; }
   #toast { position:fixed; left:50%; bottom:24px; transform:translateX(-50%); background:#333; color:#fff; padding:11px 16px; border-radius:10px; font-size:14px; opacity:0; transition:opacity .3s; pointer-events:none; z-index:9; max-width:90%; text-align:center; }
   #toast.show { opacity:.95; }
@@ -52,6 +61,12 @@
 <body>
 <header>🐾 受付日時の設定<small id="shop">管理画面</small></header>
 <main id="app">
+  <div class="card">
+    <h3 id="rlTitle">📋 これからのご予約</h3>
+    <div class="tabs"><button class="chip on" id="tabA">予約中</button><button class="chip" id="tabC">キャンセル</button></div>
+    <div id="rlist"></div>
+  </div>
+
   <div class="card">
     <div class="mnav"><button id="prev" aria-label="前の月">‹</button><b id="mtitle"></b><button id="next" aria-label="次の月">›</button></div>
     <div class="grid" id="cal"></div>
@@ -131,7 +146,30 @@ async function load(first) {
   render();
 }
 
-function render() { renderCal(); renderSel(); }
+function render() { renderList(); renderCal(); renderSel(); }
+
+let listMode = 'active';
+function renderList() {
+  const cx = listMode === 'cancel';
+  const src = (cx ? data.cancels || [] : data.resvs).slice().sort(function (a, b) { return (a.date + a.start).localeCompare(b.date + b.start); });
+  $('rlTitle').textContent = '📋 これからのご予約（' + data.resvs.length + '件）';
+  $('tabA').className = 'chip' + (cx ? '' : ' on');
+  $('tabC').className = 'chip' + (cx ? ' on' : '');
+  $('tabC').textContent = 'キャンセル' + ((data.cancels || []).length ? '（' + data.cancels.length + '）' : '');
+  const box = $('rlist');
+  box.innerHTML = '';
+  if (!src.length) { box.innerHTML = '<p class="hint">' + (cx ? 'キャンセルされた予約はありません。' : 'これからのご予約はまだありません。') + '</p>'; return; }
+  src.forEach(function (r) {
+    const e = document.createElement('div');
+    e.className = 'rl' + (cx ? ' cx' : '');
+    const tel = r.tel ? '<a href="tel:' + esc(r.tel.replace(/[^0-9+]/g, '')) + '">☎ ' + esc(r.tel) + '</a>' : '';
+    e.innerHTML = '<div class="when">' + fmt(r.date) + ' ' + r.start + '〜' + r.end + (cx ? '<span class="cxtag">キャンセル</span>' : '') + '</div>'
+      + '<div class="who">' + esc(r.name) + ' 様　' + '</div>'
+      + '<div class="sub">' + esc(r.menu) + (tel ? '　' + tel : '') + '</div>'
+      + (r.note ? '<div class="sub">📝 ' + esc(r.note) + '</div>' : '');
+    box.appendChild(e);
+  });
+}
 
 function renderCal() {
   $('mtitle').textContent = view.y + '年' + view.m + '月';
@@ -215,6 +253,12 @@ function renderSel() {
       e.textContent = '📌 予約 ' + r.start + '〜' + r.end + '　' + r.menu + ' / ' + r.name + ' 様' + (r.tel ? '　☎ ' + r.tel : '');
       c.appendChild(e);
     });
+    (data.cancels || []).filter(function (r) { return r.date === s; }).forEach(function (r) {
+      const e = document.createElement('div');
+      e.className = 'rsvline cx';
+      e.textContent = '✖ キャンセル ' + r.start + '〜' + r.end + '　' + r.name + ' 様';
+      c.appendChild(e);
+    });
     det.appendChild(c);
   });
 }
@@ -272,6 +316,8 @@ function initForm() {
     await load();
   };
   $('unsel').onclick = function () { sel.clear(); render(); };
+  $('tabA').onclick = function () { listMode = 'active'; renderList(); };
+  $('tabC').onclick = function () { listMode = 'cancel'; renderList(); };
   $('prev').onclick = function () { view.m--; if (view.m < 1) { view.m = 12; view.y--; } render(); };
   $('next').onclick = function () { view.m++; if (view.m > 12) { view.m = 1; view.y++; } render(); };
 }

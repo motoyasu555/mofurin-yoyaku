@@ -92,8 +92,13 @@
   .friend p { margin:0 0 10px; font-size:14px; }
   .friend a.add { display:block; text-align:center; background:#06C755; color:#fff; text-decoration:none; font-weight:bold; border-radius:12px; padding:13px; }
   .friend button { display:block; width:100%; margin-top:8px; border:1px solid #cfe9d6; background:#fff; color:#2a7a45; border-radius:12px; padding:11px; font-size:14px; font-family:inherit; }
-  .mine { font-size:14px; padding:6px 0; border-top:1px solid var(--line); }
+  .mine { display:flex; align-items:center; justify-content:space-between; gap:10px; font-size:15px; padding:10px 0; border-top:1px solid var(--line); }
   .mine:first-of-type { border-top:none; }
+  .mine .when b { display:block; }
+  .mine .when small { color:var(--sub); font-size:12px; }
+  .mine .cx { flex:none; border:1.5px solid #e9b8b0; background:#fff5f3; color:#c0392b; border-radius:10px; padding:9px 14px; font-size:14px; font-weight:bold; font-family:inherit; }
+  .mine .cx:disabled { border-color:var(--line); background:#f6f2ee; color:#b5a89c; font-weight:normal; font-size:12px; }
+  .btn.red { background:#c0392b; }
   .done { text-align:center; padding:26px 16px; }
   .done .big { font-size:52px; }
   .done h1 { font-size:21px; margin:6px 0 16px; color:var(--brown); }
@@ -122,7 +127,7 @@
   <div class="card" id="mineCard" style="display:none">
     <h2>📌 ご予約中</h2>
     <div id="mineList"></div>
-    <p class="hint">確認・キャンセルは、LINEのトークで「予約確認」と送ってください。</p>
+    <p class="hint" id="mineHint"></p>
   </div>
 
   <div class="card" id="introCard" style="display:none">
@@ -177,6 +182,13 @@
   <table class="sum-t" id="sumT"></table>
   <button class="btn" id="submit" style="margin-top:16px">この内容で予約する</button>
   <button class="btn ghost" id="back">戻って修正する</button>
+</div>
+<div class="sheet" id="cxSheet">
+  <h3>ご予約のキャンセル</h3>
+  <p style="text-align:center;margin:0 0 6px;font-size:15px" id="cxText"></p>
+  <p class="hint" style="text-align:center">キャンセルすると元に戻せません。</p>
+  <button class="btn red" id="cxYes" style="margin-top:14px">キャンセルする</button>
+  <button class="btn ghost" id="cxNo">やめる</button>
 </div>
 
 <div id="toast"></div>
@@ -259,13 +271,43 @@ function renderMine() {
   $('mineCard').style.display = data.mine.length ? 'block' : 'none';
   const box = $('mineList');
   box.innerHTML = '';
+  let late = false;
   data.mine.forEach(function (r) {
     const e = document.createElement('div');
     e.className = 'mine';
-    e.textContent = jp(r.date) + ' ' + r.start + '〜' + r.end + (single ? '' : '　' + r.menu);
+    const w = document.createElement('div');
+    w.className = 'when';
+    const b = document.createElement('b'); b.textContent = jp(r.date) + ' ' + r.start + '〜' + r.end;
+    const s = document.createElement('small'); s.textContent = r.menu;
+    w.appendChild(b); w.appendChild(s);
+    const x = document.createElement('button');
+    x.className = 'cx';
+    if (r.canCancel) {
+      x.textContent = 'キャンセル';
+      x.onclick = function () { askCancel(r); };
+    } else {
+      x.textContent = 'お電話で';
+      x.disabled = true;
+      late = true;
+    }
+    e.appendChild(w); e.appendChild(x);
     box.appendChild(e);
   });
+  $('mineHint').textContent = late
+    ? 'ご予約の' + data.cancelHours + '時間前を過ぎた予約は、お手数ですがお電話でご連絡ください。' + (data.tel ? '（📞 ' + data.tel + '）' : '')
+    : '日時の変更は、キャンセル後にあらためてご予約ください。';
 }
+
+// ---------- キャンセル ----------
+let cxTarget = null;
+function askCancel(r) {
+  cxTarget = r;
+  $('cxText').textContent = jp(r.date) + ' ' + r.start + '〜' + r.end + '\n' + r.menu + '\nをキャンセルしますか？';
+  $('cxText').style.whiteSpace = 'pre-line';
+  $('sheetBg').style.display = 'block';
+  setTimeout(function () { $('cxSheet').classList.add('show'); }, 10);
+}
+function closeCx() { $('cxSheet').classList.remove('show'); setTimeout(function () { $('sheetBg').style.display = 'none'; }, 250); }
 
 // ---------- 表示 ----------
 function stepsDef() { return single ? ['date', 'time', 'info'] : ['menu', 'date', 'time', 'info']; }
@@ -412,7 +454,18 @@ $('go').onclick = function () {
   openSheet();
 };
 $('back').onclick = closeSheet;
-$('sheetBg').onclick = closeSheet;
+$('sheetBg').onclick = function () { closeSheet(); closeCx(); };
+$('cxNo').onclick = closeCx;
+$('cxYes').onclick = async function () {
+  if (!cxTarget) return;
+  busy(true, 'キャンセルしています…');
+  let r;
+  try { r = await call('bookCancel', cxTarget.id); } catch (e) { return; }
+  closeCx();
+  cxTarget = null;
+  toast(r.ok ? 'キャンセルしました。\nLINEにもお知らせをお送りしました。' : r.error);
+  await load();
+};
 ['name', 'tel'].forEach(function (id) { $(id).addEventListener('input', function () { if ($(id).classList.contains('bad')) infoOk(true); renderSteps(); }); });
 
 $('submit').onclick = async function () {
@@ -441,7 +494,7 @@ function showDone(r, name, tel, note) {
   c.className = 'card done';
   c.innerHTML = '<div class="big">🎉</div><h1>ご予約が確定しました</h1><table class="sum-t"></table>'
     + '<p class="hint" style="margin-top:16px">LINEにも確定のお知らせをお送りしました。<br>このページを閉じて、LINEにお戻りください。</p>'
-    + '<p class="hint">変更・キャンセルは、LINEのトークで「予約確認」と送ってください。</p>';
+    + '<p class="hint">キャンセルは、この予約画面をもう一度開くと「ご予約中」の右のボタンからできます。</p>';
   const t = c.querySelector('table');
   [['予約番号', r.id], ['ご予約', r.menu], ['日時', r.dateLabel + ' ' + r.start + '〜' + r.end], ['お名前', name + ' 様'], ['電話番号', tel]]
     .concat(note ? [['ご要望', note]] : []).forEach(function (x) {
