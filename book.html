@@ -255,7 +255,7 @@ function renderSummary() {
 
 // 友だちかどうかを確認して、まだなら案内を出す（LINEログインで開いたときだけ）
 async function checkFriend() {
-  if (AUTH[0] !== 'liff') return;
+  if (AUTH[0] !== 'liffat') return;
   try { isFriend = (await liff.getFriendship()).friendFlag; } catch (e) { isFriend = true; }
   $('friendCard').style.display = isFriend ? 'none' : 'block';
   if (data) renderSummary();
@@ -310,9 +310,9 @@ async function start() {
   try {
     await liff.init({ liffId: window.LIFF_ID });
     if (!liff.isLoggedIn()) { liff.login({ redirectUri: location.href }); return; }
-    const token = liff.getIDToken();
+    const token = liff.getAccessToken();
     if (!token) throw new Error('LINEログインの情報を取得できませんでした。');
-    AUTH = ['liff', token];
+    AUTH = ['liffat', token];
   } catch (e) {
     busy(false);
     showMessage('LINEログインに失敗しました。\nページを開き直してください。\n（' + e.message + '）');
