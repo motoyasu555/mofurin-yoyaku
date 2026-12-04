@@ -1,0 +1,283 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
+<meta name="robots" content="noindex">
+<title>もふりん工房 管理画面</title>
+<style>
+  :root { --brand:#E8919B; --brand-d:#c9606c; --ok:#2e9e6a; --bg:#fff7f8; --line:#f0e6e8; --txt:#333; --sub:#8a8a8a; }
+  * { box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
+  body { margin:0; font-family:-apple-system,"Hiragino Sans","Noto Sans JP",sans-serif; background:var(--bg); color:var(--txt); font-size:15px; }
+  header { background:var(--brand); color:#fff; padding:14px 16px; font-weight:bold; font-size:17px; position:sticky; top:0; z-index:5; }
+  header small { display:block; font-weight:normal; font-size:12px; opacity:.9; margin-top:2px; }
+  main { padding:12px; max-width:560px; margin:0 auto; padding-bottom:40px; }
+  .card { background:#fff; border-radius:14px; padding:12px; margin-bottom:12px; box-shadow:0 1px 3px rgba(0,0,0,.06); }
+  .mnav { display:flex; align-items:center; justify-content:space-between; margin-bottom:8px; }
+  .mnav button { border:none; background:#f4eef0; border-radius:10px; width:48px; height:38px; font-size:20px; color:var(--txt); }
+  .mnav b { font-size:17px; }
+  .grid { display:grid; grid-template-columns:repeat(7,1fr); gap:4px; }
+  .wd { text-align:center; font-size:12px; color:var(--sub); padding:2px 0; }
+  .wd.sun { color:#d33; } .wd.sat { color:#36c; }
+  .day { min-height:58px; border-radius:10px; background:#faf7f8; border:2px solid transparent; padding:4px 1px; text-align:center; font-size:14px; cursor:pointer; user-select:none; }
+  .day.empty { background:none; cursor:default; }
+  .day.past { color:#ccc; cursor:default; background:#f6f6f6; }
+  .day.today .n { background:var(--txt); color:#fff; border-radius:50%; display:inline-block; width:22px; line-height:22px; }
+  .day.sel { border-color:var(--brand); background:#ffeef1; }
+  .day .tag { display:block; font-size:10px; border-radius:6px; margin:2px 2px 0; padding:1px 0; }
+  .tag.open { background:#e1f4ea; color:var(--ok); }
+  .tag.rsv { background:#ffe0e5; color:var(--brand-d); }
+  .legend { font-size:11px; color:var(--sub); margin-top:8px; }
+  .legend .tag { display:inline-block; padding:1px 6px; margin-right:4px; border-radius:6px; }
+  .row { display:flex; gap:6px; flex-wrap:wrap; align-items:center; }
+  .chip { border:1px solid #e2d6d9; background:#fff; border-radius:999px; padding:8px 13px; font-size:14px; color:var(--txt); }
+  .chip.on { background:var(--brand); border-color:var(--brand); color:#fff; }
+  label.f { display:block; font-size:12px; color:var(--sub); margin:12px 0 5px; }
+  select { font-size:17px; padding:8px 10px; border-radius:10px; border:1px solid #e2d6d9; background:#fff; color:var(--txt); }
+  .btn { display:block; width:100%; border:none; border-radius:12px; padding:14px; font-size:16px; font-weight:bold; margin-top:12px; }
+  .btn.main { background:var(--brand); color:#fff; }
+  .btn.danger { background:#fff; color:#d33; border:1px solid #f0c0c0; }
+  .btn.plain { background:#f4eef0; color:var(--txt); font-weight:normal; }
+  h3 { font-size:15px; margin:2px 0 6px; }
+  .hint { color:var(--sub); font-size:13px; margin:4px 0; line-height:1.6; }
+  .item { display:flex; justify-content:space-between; align-items:center; gap:8px; padding:9px 0; border-top:1px solid var(--line); font-size:14px; }
+  .del { border:none; background:#fdeaea; color:#d33; border-radius:8px; padding:7px 12px; font-size:13px; flex:none; }
+  .rsvline { font-size:13px; color:var(--brand-d); padding:6px 0 0; }
+  .msg { text-align:center; padding:28px 16px; line-height:1.8; white-space:pre-line; }
+  #toast { position:fixed; left:50%; bottom:24px; transform:translateX(-50%); background:#333; color:#fff; padding:11px 16px; border-radius:10px; font-size:14px; opacity:0; transition:opacity .3s; pointer-events:none; z-index:9; max-width:90%; text-align:center; }
+  #toast.show { opacity:.95; }
+  #loading { position:fixed; inset:0; background:rgba(255,255,255,.6); display:none; align-items:center; justify-content:center; z-index:8; font-size:15px; }
+</style>
+</head>
+<body>
+<header>🐾 受付日時の設定<small id="shop">管理画面</small></header>
+<main id="app">
+  <div class="card">
+    <div class="mnav"><button id="prev" aria-label="前の月">‹</button><b id="mtitle"></b><button id="next" aria-label="次の月">›</button></div>
+    <div class="grid" id="cal"></div>
+    <div class="legend"><span class="tag open">受付</span>予約を受け付ける時間帯の数　<span class="tag rsv">予約</span>入っている予約の数</div>
+    <label class="f">曜日でまとめて選ぶ（この月の分）</label>
+    <div class="row" id="wdpick"></div>
+  </div>
+
+  <div class="card">
+    <h3 id="selTitle">日付を選んでください</h3>
+    <p class="hint" id="selHint">カレンダーの日付をタップすると選べます（複数選べます）。</p>
+    <div id="addBox" style="display:none">
+      <label class="f">よく使う時間帯</label>
+      <div class="row" id="presets"></div>
+      <div class="row" style="margin-top:4px">
+        <div><label class="f">開始</label><select id="st"></select></div>
+        <span style="margin-top:30px">〜</span>
+        <div><label class="f">終了</label><select id="en"></select></div>
+      </div>
+      <label class="f">対象</label>
+      <div class="row" id="menus"></div>
+      <button class="btn main" id="addBtn">選んだ日に受付を追加</button>
+      <button class="btn danger" id="clearBtn">選んだ日をお休みにする</button>
+      <button class="btn plain" id="unsel">選択を解除</button>
+    </div>
+  </div>
+
+  <div id="details"></div>
+</main>
+<div id="toast"></div>
+<div id="loading">読み込み中…</div>
+
+<script src="config.js"></script>
+<script>
+const KEY = new URLSearchParams(location.search).get('key') || '';
+const WD = ['日', '月', '火', '水', '木', '金', '土'];
+let data = { windows: [], resvs: [], today: '', menus: [], presets: [] };
+let view = null;
+let menuSel = '';
+let formReady = false;
+const sel = new Set();
+
+const $ = function (id) { return document.getElementById(id); };
+const pad = function (n) { return ('0' + n).slice(-2); };
+function ymd(y, m, d) { const t = new Date(Date.UTC(y, m - 1, d)); return t.getUTCFullYear() + '-' + pad(t.getUTCMonth() + 1) + '-' + pad(t.getUTCDate()); }
+function wdOf(s) { return new Date(s + 'T00:00:00Z').getUTCDay(); }
+function fmt(s) { const p = s.split('-'); return (+p[1]) + '/' + (+p[2]) + '(' + WD[wdOf(s)] + ')'; }
+function esc(s) { return String(s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
+function toast(m) { const t = $('toast'); t.textContent = m; t.classList.add('show'); clearTimeout(t._h); t._h = setTimeout(function () { t.classList.remove('show'); }, 2500); }
+function busy(b) { $('loading').style.display = b ? 'flex' : 'none'; }
+function showMessage(text) {
+  $('app').innerHTML = '';
+  const c = document.createElement('div');
+  c.className = 'card msg';
+  c.textContent = text;
+  $('app').appendChild(c);
+}
+
+function call(fn) {
+  busy(true);
+  const args = [KEY].concat(Array.prototype.slice.call(arguments, 1));
+  return window.callApi(fn, args).then(function (v) { busy(false); return v; }, function (e) { busy(false); toast(e.message); throw e; });
+}
+
+async function load(first) {
+  try {
+    data = await call('adminGetData');
+  } catch (e) {
+    if (first) showMessage(e.message);
+    return;
+  }
+  $('shop').textContent = data.shopName + ' 管理画面';
+  document.title = data.shopName + ' 管理画面';
+  if (!formReady) { initForm(); formReady = true; }
+  if (!view) { const p = data.today.split('-'); view = { y: +p[0], m: +p[1] }; }
+  sel.forEach(function (s) { if (s < data.today) sel.delete(s); });
+  render();
+}
+
+function render() { renderCal(); renderSel(); }
+
+function renderCal() {
+  $('mtitle').textContent = view.y + '年' + view.m + '月';
+  const g = $('cal');
+  g.innerHTML = '';
+  WD.forEach(function (w, i) {
+    const e = document.createElement('div');
+    e.className = 'wd' + (i === 0 ? ' sun' : i === 6 ? ' sat' : '');
+    e.textContent = w;
+    g.appendChild(e);
+  });
+  const startWd = wdOf(ymd(view.y, view.m, 1));
+  const days = new Date(Date.UTC(view.y, view.m, 0)).getUTCDate();
+  for (let i = 0; i < startWd; i++) { const e = document.createElement('div'); e.className = 'day empty'; g.appendChild(e); }
+  for (let d = 1; d <= days; d++) {
+    const s = ymd(view.y, view.m, d);
+    const past = s < data.today;
+    const ws = data.windows.filter(function (w) { return w.date === s; }).length;
+    const rs = data.resvs.filter(function (r) { return r.date === s; }).length;
+    const e = document.createElement('div');
+    e.className = 'day' + (past ? ' past' : '') + (s === data.today ? ' today' : '') + (sel.has(s) ? ' sel' : '');
+    e.innerHTML = '<span class="n">' + d + '</span>'
+      + (ws ? '<span class="tag open">受付' + ws + '</span>' : '')
+      + (rs ? '<span class="tag rsv">予約' + rs + '</span>' : '');
+    if (!past) e.onclick = function () { sel.has(s) ? sel.delete(s) : sel.add(s); render(); };
+    g.appendChild(e);
+  }
+  const wp = $('wdpick');
+  wp.innerHTML = '';
+  WD.forEach(function (w, i) {
+    const b = document.createElement('button');
+    b.className = 'chip';
+    b.textContent = w + '曜';
+    b.onclick = function () {
+      const ds = [];
+      for (let d = 1; d <= days; d++) { const s = ymd(view.y, view.m, d); if (s >= data.today && wdOf(s) === i) ds.push(s); }
+      const all = ds.length && ds.every(function (s) { return sel.has(s); });
+      ds.forEach(function (s) { all ? sel.delete(s) : sel.add(s); });
+      render();
+    };
+    wp.appendChild(b);
+  });
+}
+
+function renderSel() {
+  const list = Array.from(sel).sort();
+  $('selTitle').textContent = list.length ? '選択中：' + list.length + '日' : '日付を選んでください';
+  $('selHint').textContent = list.length ? list.map(fmt).join('、') : 'カレンダーの日付をタップすると選べます（複数選べます）。';
+  $('addBox').style.display = list.length ? 'block' : 'none';
+
+  const det = $('details');
+  det.innerHTML = '';
+  list.forEach(function (s) {
+    const c = document.createElement('div');
+    c.className = 'card';
+    const ws = data.windows.filter(function (w) { return w.date === s; }).sort(function (a, b) { return a.start.localeCompare(b.start); });
+    const rs = data.resvs.filter(function (r) { return r.date === s; }).sort(function (a, b) { return a.start.localeCompare(b.start); });
+    c.innerHTML = '<h3>' + fmt(s) + '</h3>' + (ws.length ? '' : '<p class="hint">受付なし（お休み）</p>');
+    ws.forEach(function (w) {
+      const it = document.createElement('div');
+      it.className = 'item';
+      it.innerHTML = '<span>🟢 ' + w.start + '〜' + w.end + '　' + esc(w.menu || '全メニュー') + '</span>';
+      const b = document.createElement('button');
+      b.className = 'del';
+      b.textContent = '削除';
+      b.onclick = async function () {
+        const hit = rs.filter(function (r) { return r.start < w.end && r.end > w.start; }).length;
+        const msg = fmt(s) + ' ' + w.start + '〜' + w.end + ' の受付を削除しますか？'
+          + (hit ? '\n※この時間帯には予約が' + hit + '件あります（予約は消えません）。' : '');
+        if (!confirm(msg)) return;
+        try { await call('adminDeleteWindow', w); } catch (e) { return; }
+        toast('削除しました');
+        await load();
+      };
+      it.appendChild(b);
+      c.appendChild(it);
+    });
+    rs.forEach(function (r) {
+      const e = document.createElement('div');
+      e.className = 'rsvline';
+      e.textContent = '📌 予約 ' + r.start + '〜' + r.end + '　' + r.menu + ' / ' + r.name + ' 様';
+      c.appendChild(e);
+    });
+    det.appendChild(c);
+  });
+}
+
+function initForm() {
+  const times = [];
+  for (let m = 6 * 60; m <= 22 * 60; m += 30) times.push(pad(Math.floor(m / 60)) + ':' + pad(m % 60));
+  ['st', 'en'].forEach(function (id) { $(id).innerHTML = times.map(function (t) { return '<option>' + t + '</option>'; }).join(''); });
+  $('st').value = '10:00';
+  $('en').value = '16:00';
+
+  const pr = $('presets');
+  data.presets.forEach(function (p) {
+    const b = document.createElement('button');
+    b.className = 'chip';
+    b.textContent = p.label;
+    b.onclick = function () {
+      if (times.indexOf(p.start) < 0 || times.indexOf(p.end) < 0) { toast('この時間帯は選択肢にありません'); return; }
+      $('st').value = p.start; $('en').value = p.end;
+      toast(p.label + ' を選びました');
+    };
+    pr.appendChild(b);
+  });
+
+  const mn = $('menus');
+  const opts = [''].concat(data.menus);
+  function drawMenus() {
+    mn.innerHTML = '';
+    opts.forEach(function (o) {
+      const b = document.createElement('button');
+      b.className = 'chip' + (o === menuSel ? ' on' : '');
+      b.textContent = o || '全メニュー';
+      b.onclick = function () { menuSel = o; drawMenus(); };
+      mn.appendChild(b);
+    });
+  }
+  drawMenus();
+
+  $('addBtn').onclick = async function () {
+    const st = $('st').value, en = $('en').value;
+    if (st >= en) { toast('終了は開始より後にしてください'); return; }
+    let r;
+    try { r = await call('adminAddWindows', Array.from(sel), st, en, menuSel); } catch (e) { return; }
+    toast(r.added + '日に追加しました' + (r.skipped ? '（' + r.skipped + '日は登録済み）' : ''));
+    await load();
+  };
+  $('clearBtn').onclick = async function () {
+    const list = Array.from(sel);
+    const n = data.resvs.filter(function (r) { return sel.has(r.date); }).length;
+    if (!confirm(list.length + '日分の受付をすべて削除して、お休みにします。'
+      + (n ? '\n※予約が' + n + '件入っています（予約は消えません）。' : '') + '\nよろしいですか？')) return;
+    let r;
+    try { r = await call('adminClearDays', list); } catch (e) { return; }
+    toast(r.deleted + '件の受付を削除しました');
+    await load();
+  };
+  $('unsel').onclick = function () { sel.clear(); render(); };
+  $('prev').onclick = function () { view.m--; if (view.m < 1) { view.m = 12; view.y--; } render(); };
+  $('next').onclick = function () { view.m++; if (view.m > 12) { view.m = 1; view.y++; } render(); };
+}
+
+if (!KEY) showMessage('このページは管理者専用です。\nLINEで「管理画面」と送って、届いたボタンから開いてください。');
+else load(true);
+</script>
+</body>
+</html>
