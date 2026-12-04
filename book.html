@@ -55,6 +55,10 @@
   .done .big { font-size:48px; }
   .done h1 { font-size:20px; margin:8px 0 14px; color:var(--brand-d); }
   .msg { text-align:center; padding:28px 16px; line-height:1.8; white-space:pre-line; }
+  .friend { background:#effaf2; border:2px solid #06C755; }
+  .friend p { margin:0 0 10px; font-size:14px; line-height:1.7; }
+  .friend a.add { display:block; text-align:center; background:#06C755; color:#fff; text-decoration:none; font-weight:bold; border-radius:12px; padding:13px; font-size:16px; }
+  .friend button { display:block; width:100%; margin-top:8px; border:1px solid #cfe9d6; background:#fff; color:#2a7a45; border-radius:12px; padding:11px; font-size:14px; }
   #toast { position:fixed; left:50%; bottom:24px; transform:translateX(-50%); background:#333; color:#fff; padding:12px 16px; border-radius:10px; font-size:14px; opacity:0; transition:opacity .3s; pointer-events:none; z-index:9; width:max-content; max-width:90%; text-align:center; white-space:pre-line; }
   #toast.show { opacity:.95; }
   #loading { position:fixed; inset:0; background:rgba(255,255,255,.65); display:none; align-items:center; justify-content:center; z-index:8; font-size:15px; }
@@ -63,6 +67,12 @@
 <body>
 <header><b>🐾 <span id="shop">もふりん工房</span></b><small>ご予約</small></header>
 <main id="app">
+  <div class="card friend" id="friendCard" style="display:none">
+    <p>📩 ご予約の確認はLINEでお送りします。<br>先に <b>LINE公式アカウント「もふりん工房」</b> を友だち追加してください。</p>
+    <a class="add" id="addFriend" href="#">友だち追加する</a>
+    <button id="recheck">友だち追加しました</button>
+  </div>
+
   <div class="card" id="mineCard" style="display:none">
     <h2>📌 ご予約中</h2>
     <div id="mineList"></div>
@@ -102,10 +112,12 @@
 <div id="toast"></div>
 <div id="loading">読み込み中…</div>
 
+<script src="https://static.line-scdn.net/liff/edge/2/sdk.js" charset="utf-8"></script>
 <script src="config.js"></script>
 <script>
 const params = new URLSearchParams(location.search);
-const AUTH = [params.get('u') || '', params.get('s') || ''];
+let AUTH = [params.get('u') || '', params.get('s') || ''];
+let isFriend = true;
 const WD = ['日', '月', '火', '水', '木', '金', '土'];
 let data = null;
 let menu = null, date = '', time = '';
@@ -237,7 +249,16 @@ function renderTimes() {
 function renderSummary() {
   $('sMenu').textContent = menu ? menu.name + '（約' + menu.duration + '分）' + (menu.price ? '　' + menu.price : '') : '-';
   $('sWhen').textContent = date && time ? jp(date) + ' ' + time + '〜' + endOf(time) : '-';
-  $('submit').disabled = !(menu && date && time);
+  $('submit').disabled = !(menu && date && time && isFriend);
+  $('submit').textContent = isFriend ? 'この内容で予約する' : '先に友だち追加をお願いします';
+}
+
+// 友だちかどうかを確認して、まだなら案内を出す（LINEログインで開いたときだけ）
+async function checkFriend() {
+  if (AUTH[0] !== 'liff') return;
+  try { isFriend = (await liff.getFriendship()).friendFlag; } catch (e) { isFriend = true; }
+  $('friendCard').style.display = isFriend ? 'none' : 'block';
+  if (data) renderSummary();
 }
 
 function showDone(r) {
@@ -273,8 +294,34 @@ $('submit').onclick = async function () {
 $('prev').onclick = function () { view.m--; if (view.m < 1) { view.m = 12; view.y--; } renderCal(); };
 $('next').onclick = function () { view.m++; if (view.m > 12) { view.m = 1; view.y++; } renderCal(); };
 
-if (!AUTH[0] || !AUTH[1]) showMessage('このページはLINEから開いてください。\nLINEのトークで「予約する」と送ると、ご予約用のボタンが届きます。');
-else load(true);
+$('addFriend').href = window.OA_ADD_URL;
+$('recheck').onclick = function () { checkFriend(); };
+document.addEventListener('visibilitychange', function () { if (!document.hidden) checkFriend(); });
+
+async function start() {
+  // LINEのトークから届いたリンク
+  if (AUTH[0] && AUTH[1]) return load(true);
+  // URLから直接開いたとき：LINEログインで本人を確認
+  if (!window.LIFF_ID || !window.liff) {
+    showMessage('このページはLINEから開いてください。\nLINEのトークで「予約する」と送ると、ご予約用のボタンが届きます。');
+    return;
+  }
+  busy(true, 'LINEにログインしています…');
+  try {
+    await liff.init({ liffId: window.LIFF_ID });
+    if (!liff.isLoggedIn()) { liff.login({ redirectUri: location.href }); return; }
+    const token = liff.getIDToken();
+    if (!token) throw new Error('LINEログインの情報を取得できませんでした。');
+    AUTH = ['liff', token];
+  } catch (e) {
+    busy(false);
+    showMessage('LINEログインに失敗しました。\nページを開き直してください。\n（' + e.message + '）');
+    return;
+  }
+  await checkFriend();
+  load(true);
+}
+start();
 </script>
 </body>
 </html>
