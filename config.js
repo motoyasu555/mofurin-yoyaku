@@ -2,14 +2,18 @@
 window.API_URL = 'https://script.google.com/macros/s/AKfycbxSXg1r3VYBD9tdhmzilMXxMJyE1eJCFug6-DZXMFzmjw0HqVtCrXBYGk8Bm5uQ2rjsmg/exec';
 
 // URLから直接開いたときに使う LINEログイン（LIFF）のID
-// ?app=mini などの印で、LINEミニアプリ（開発用・審査用・本番用）のIDに切り替える
+// ページ名（mini.html / mini-dev.html / mini-review.html）で、LINEミニアプリ（本番用・開発用・審査用）のIDに切り替える
 window.LIFF_IDS = {
   '': '2013000840-wznPfcEG',
   'mini-dev': '2013003202-8etTgJFS',
   'mini-review': '2013003203-ciniJ7Fv',
   'mini': '2013003204-gauaIZmd',
 };
-window.LIFF_ID = window.LIFF_IDS[new URLSearchParams(location.search).get('app') || ''] || window.LIFF_IDS[''];
+(function () {
+  var m = location.pathname.match(/(mini(?:-dev|-review)?)\.html$/);
+  var app = new URLSearchParams(location.search).get('app') || (m ? m[1] : '');
+  window.LIFF_ID = window.LIFF_IDS[app] || window.LIFF_IDS[''];
+})();
 
 // LINE公式アカウントの友だち追加URL
 window.OA_ADD_URL = 'https://line.me/R/ti/p/@710jnfus';
