@@ -52,6 +52,10 @@
   .rl .cxtag { display:inline-block; background:#eee; color:#888; font-size:11px; border-radius:6px; padding:1px 6px; margin-left:6px; text-decoration:none; font-weight:normal; }
   .rl a { color:var(--brand-d); }
   .tabs { display:flex; gap:6px; margin-bottom:6px; }
+  #askBg { position:fixed; inset:0; background:rgba(0,0,0,.4); display:none; align-items:center; justify-content:center; z-index:20; padding:16px; }
+  #askBox { background:#fff; border-radius:16px; padding:18px 16px 14px; width:100%; max-width:380px; }
+  #askMsg { margin:0 0 6px; font-size:15px; line-height:1.7; white-space:pre-line; }
+  #askBox .btn { margin-top:10px; }
   .msg { text-align:center; padding:28px 16px; line-height:1.8; white-space:pre-line; }
   #toast { position:fixed; left:50%; bottom:24px; transform:translateX(-50%); background:#333; color:#fff; padding:11px 16px; border-radius:10px; font-size:14px; opacity:0; transition:opacity .3s; pointer-events:none; z-index:9; max-width:90%; text-align:center; }
   #toast.show { opacity:.95; }
@@ -98,6 +102,7 @@
 </main>
 <div id="toast"></div>
 <div id="loading">読み込み中…</div>
+<div id="askBg"><div id="askBox"><p id="askMsg"></p><button class="btn main" id="askYes">削除する</button><button class="btn plain" id="askNo">やめる</button></div></div>
 
 <script src="config.js"></script>
 <script>
@@ -123,6 +128,18 @@ function showMessage(text) {
   c.className = 'card msg';
   c.textContent = text;
   $('app').appendChild(c);
+}
+
+// LINEのブラウザでは confirm() が出ないことがあるので、画面内の確認ボックスを使う
+function ask(msg, yesLabel) {
+  return new Promise(function (resolve) {
+    $('askMsg').textContent = msg;
+    $('askYes').textContent = yesLabel || '削除する';
+    $('askBg').style.display = 'flex';
+    const done = function (v) { $('askBg').style.display = 'none'; resolve(v); };
+    $('askYes').onclick = function () { done(true); };
+    $('askNo').onclick = function () { done(false); };
+  });
 }
 
 function call(fn) {
@@ -239,7 +256,7 @@ function renderSel() {
         const hit = rs.filter(function (r) { return r.start < w.end && r.end > w.start; }).length;
         const msg = fmt(s) + ' ' + w.start + '〜' + w.end + ' の受付を削除しますか？'
           + (hit ? '\n※この時間帯には予約が' + hit + '件あります（予約は消えません）。' : '');
-        if (!confirm(msg)) return;
+        if (!(await ask(msg))) return;
         try { await call('adminDeleteWindow', w); } catch (e) { return; }
         toast('削除しました');
         await load();
@@ -308,8 +325,8 @@ function initForm() {
   $('clearBtn').onclick = async function () {
     const list = Array.from(sel);
     const n = data.resvs.filter(function (r) { return sel.has(r.date); }).length;
-    if (!confirm(list.length + '日分の受付をすべて削除して、お休みにします。'
-      + (n ? '\n※予約が' + n + '件入っています（予約は消えません）。' : '') + '\nよろしいですか？')) return;
+    if (!(await ask(list.length + '日分の受付をすべて削除して、お休みにします。'
+      + (n ? '\n※予約が' + n + '件入っています（予約は消えません）。' : '') + '\nよろしいですか？', 'お休みにする'))) return;
     let r;
     try { r = await call('adminClearDays', list); } catch (e) { return; }
     toast(r.deleted + '件の受付を削除しました');
