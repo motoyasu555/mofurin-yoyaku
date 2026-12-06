@@ -51,7 +51,14 @@
   .rl .sub { color:var(--sub); font-size:12px; }
   .rl .cxtag { display:inline-block; background:#eee; color:#888; font-size:11px; border-radius:6px; padding:1px 6px; margin-left:6px; text-decoration:none; font-weight:normal; }
   .rl a { color:var(--brand-d); }
-  .tabs { display:flex; gap:6px; margin-bottom:6px; }
+  .tabs { display:flex; gap:6px; margin-bottom:6px; flex-wrap:wrap; }
+  .rl .no { display:inline-block; background:#f4eef0; color:var(--txt); font-size:11px; border-radius:6px; padding:1px 6px; margin-left:6px; font-weight:normal; }
+  .rl .mbtn { float:right; border:1px solid #e2d6d9; background:#fff; border-radius:8px; padding:5px 10px; font-size:12px; color:var(--brand-d); }
+  .pick { display:flex; align-items:center; gap:10px; padding:9px 2px; border-top:1px solid var(--line); font-size:14px; }
+  .pick:first-of-type { border-top:none; }
+  .pick input { width:22px; height:22px; flex:none; accent-color:var(--brand); }
+  .pick small { color:var(--sub); }
+  textarea.msg { width:100%; min-height:120px; font-size:16px; font-family:inherit; padding:10px; border-radius:10px; border:1px solid #e2d6d9; resize:vertical; }
   #askBg { position:fixed; inset:0; background:rgba(0,0,0,.4); display:none; align-items:center; justify-content:center; z-index:20; padding:16px; }
   #askBox { background:#fff; border-radius:16px; padding:18px 16px 14px; width:100%; max-width:380px; }
   #askMsg { margin:0 0 6px; font-size:15px; line-height:1.7; white-space:pre-line; }
@@ -67,7 +74,7 @@
 <main id="app">
   <div class="card">
     <h3 id="rlTitle">📋 これからのご予約</h3>
-    <div class="tabs"><button class="chip on" id="tabA">予約中</button><button class="chip" id="tabC">キャンセル</button></div>
+    <div class="tabs"><button class="chip on" id="tabA">予約中</button><button class="chip" id="tabC">キャンセル</button><button class="chip" id="tabM">✉ メッセージ</button></div>
     <div id="rlist"></div>
   </div>
 
@@ -75,16 +82,12 @@
     <div class="mnav"><button id="prev" aria-label="前の月">‹</button><b id="mtitle"></b><button id="next" aria-label="次の月">›</button></div>
     <div class="grid" id="cal"></div>
     <div class="legend"><span class="tag open">受付</span>予約を受け付ける時間帯の数　<span class="tag rsv">予約</span>入っている予約の数</div>
-    <label class="f">曜日でまとめて選ぶ（この月の分）</label>
-    <div class="row" id="wdpick"></div>
   </div>
 
   <div class="card">
     <h3 id="selTitle">日付を選んでください</h3>
     <p class="hint" id="selHint">カレンダーの日付をタップすると選べます（複数選べます）。</p>
     <div id="addBox" style="display:none">
-      <label class="f">よく使う時間帯</label>
-      <div class="row" id="presets"></div>
       <div class="row" style="margin-top:4px">
         <div><label class="f">開始</label><select id="st"></select></div>
         <span style="margin-top:30px">〜</span>
@@ -166,26 +169,105 @@ async function load(first) {
 function render() { renderList(); renderCal(); renderSel(); }
 
 let listMode = 'active';
+const msgSel = new Set();
+let msgText = '';
+function sortByTime(list) { return list.slice().sort(function (a, b) { return (a.date + a.start).localeCompare(b.date + b.start); }); }
 function renderList() {
   const cx = listMode === 'cancel';
-  const src = (cx ? data.cancels || [] : data.resvs).slice().sort(function (a, b) { return (a.date + a.start).localeCompare(b.date + b.start); });
   $('rlTitle').textContent = '📋 これからのご予約（' + data.resvs.length + '件）';
-  $('tabA').className = 'chip' + (cx ? '' : ' on');
+  $('tabA').className = 'chip' + (listMode === 'active' ? ' on' : '');
   $('tabC').className = 'chip' + (cx ? ' on' : '');
+  $('tabM').className = 'chip' + (listMode === 'msg' ? ' on' : '');
   $('tabC').textContent = 'キャンセル' + ((data.cancels || []).length ? '（' + data.cancels.length + '）' : '');
   const box = $('rlist');
   box.innerHTML = '';
+  if (listMode === 'msg') { renderMsg(box); return; }
+  const src = sortByTime(cx ? data.cancels || [] : data.resvs);
   if (!src.length) { box.innerHTML = '<p class="hint">' + (cx ? 'キャンセルされた予約はありません。' : 'これからのご予約はまだありません。') + '</p>'; return; }
   src.forEach(function (r) {
     const e = document.createElement('div');
     e.className = 'rl' + (cx ? ' cx' : '');
     const tel = r.tel ? '<a href="tel:' + esc(r.tel.replace(/[^0-9+]/g, '')) + '">☎ ' + esc(r.tel) + '</a>' : '';
-    e.innerHTML = '<div class="when">' + fmt(r.date) + ' ' + r.start + '〜' + r.end + (cx ? '<span class="cxtag">キャンセル</span>' : '') + '</div>'
+    e.innerHTML = (cx ? '' : '<button class="mbtn">✉ 送る</button>')
+      + '<div class="when">' + fmt(r.date) + ' ' + r.start + '〜' + r.end + (r.id ? '<span class="no">No.' + esc(r.id) + '</span>' : '') + (cx ? '<span class="cxtag">キャンセル</span>' : '') + '</div>'
       + '<div class="who">' + esc(r.name) + ' 様　' + '</div>'
       + '<div class="sub">' + esc(r.menu) + (tel ? '　' + tel : '') + '</div>'
       + (r.note ? '<div class="sub">📝 ' + esc(r.note) + '</div>' : '');
+    if (!cx) e.querySelector('.mbtn').onclick = function () { msgSel.clear(); msgSel.add(r.id); listMode = 'msg'; renderList(); };
     box.appendChild(e);
   });
+}
+
+// ---------- 予約中のお客様にメッセージ ----------
+function renderMsg(box) {
+  const list = sortByTime(data.resvs);
+  // もう予約中でない番号は選択から外す
+  Array.from(msgSel).forEach(function (id) { if (!list.some(function (r) { return r.id === id; })) msgSel.delete(id); });
+  if (!list.length) { box.innerHTML = '<p class="hint">メッセージを送れる予約中のお客様がいません。</p>'; return; }
+  const head = document.createElement('div');
+  head.className = 'row';
+  head.style.justifyContent = 'space-between';
+  head.innerHTML = '<span class="hint">送る相手を選んでください</span>';
+  const all = document.createElement('button');
+  all.className = 'chip';
+  const allOn = msgSel.size === list.length;
+  all.textContent = allOn ? '選択を解除' : '全員を選ぶ';
+  all.onclick = function () { if (allOn) msgSel.clear(); else list.forEach(function (r) { msgSel.add(r.id); }); renderList(); };
+  head.appendChild(all);
+  box.appendChild(head);
+  list.forEach(function (r) {
+    const l = document.createElement('label');
+    l.className = 'pick';
+    const c = document.createElement('input');
+    c.type = 'checkbox';
+    c.checked = msgSel.has(r.id);
+    c.onchange = function () { c.checked ? msgSel.add(r.id) : msgSel.delete(r.id); updateSendBtn(); };
+    const t = document.createElement('span');
+    t.innerHTML = '<b>' + esc(r.name) + ' 様</b><br><small>' + fmt(r.date) + ' ' + r.start + '〜　No.' + esc(r.id) + '</small>';
+    l.appendChild(c); l.appendChild(t);
+    box.appendChild(l);
+  });
+  const lb = document.createElement('label');
+  lb.className = 'f';
+  lb.textContent = 'メッセージ（お客様のLINEに届きます）';
+  box.appendChild(lb);
+  const ta = document.createElement('textarea');
+  ta.className = 'msg';
+  ta.id = 'msgText';
+  ta.maxLength = 1000;
+  ta.placeholder = '例：明日のご来店お待ちしております。駐車場は店舗前の2台分をご利用ください。';
+  ta.value = msgText;
+  ta.oninput = function () { msgText = ta.value; updateSendBtn(); };
+  box.appendChild(ta);
+  const p = document.createElement('p');
+  p.className = 'hint';
+  p.textContent = '先頭に「【' + data.shopName + 'より】〇〇様（ご予約日時・予約番号）」が自動で付きます。';
+  box.appendChild(p);
+  const b = document.createElement('button');
+  b.className = 'btn main';
+  b.id = 'sendBtn';
+  b.onclick = sendMsg;
+  box.appendChild(b);
+  updateSendBtn();
+}
+function updateSendBtn() {
+  const b = $('sendBtn');
+  if (!b) return;
+  const ok = msgSel.size > 0 && msgText.trim();
+  b.disabled = !ok;
+  b.style.opacity = ok ? 1 : .5;
+  b.textContent = msgSel.size ? msgSel.size + '件のお客様に送る' : '送る相手を選んでください';
+}
+async function sendMsg() {
+  const ids = Array.from(msgSel);
+  const names = data.resvs.filter(function (r) { return msgSel.has(r.id); }).map(function (r) { return r.name + ' 様'; });
+  if (!(await ask(names.join('、') + '\nにメッセージを送ります。\n\n' + msgText.trim(), '送信する'))) return;
+  let r;
+  try { r = await call('adminSendMessage', ids, msgText.trim()); } catch (e) { return; }
+  toast(r.sent + '人に送りました' + (r.failed ? '（' + r.failed + '人は送れませんでした）' : ''));
+  msgText = '';
+  msgSel.clear();
+  renderList();
 }
 
 function renderCal() {
@@ -214,21 +296,6 @@ function renderCal() {
     if (!past) e.onclick = function () { sel.has(s) ? sel.delete(s) : sel.add(s); render(); };
     g.appendChild(e);
   }
-  const wp = $('wdpick');
-  wp.innerHTML = '';
-  WD.forEach(function (w, i) {
-    const b = document.createElement('button');
-    b.className = 'chip';
-    b.textContent = w + '曜';
-    b.onclick = function () {
-      const ds = [];
-      for (let d = 1; d <= days; d++) { const s = ymd(view.y, view.m, d); if (s >= data.today && wdOf(s) === i) ds.push(s); }
-      const all = ds.length && ds.every(function (s) { return sel.has(s); });
-      ds.forEach(function (s) { all ? sel.delete(s) : sel.add(s); });
-      render();
-    };
-    wp.appendChild(b);
-  });
 }
 
 function renderSel() {
@@ -287,19 +354,6 @@ function initForm() {
   $('st').value = '10:00';
   $('en').value = '16:00';
 
-  const pr = $('presets');
-  data.presets.forEach(function (p) {
-    const b = document.createElement('button');
-    b.className = 'chip';
-    b.textContent = p.label;
-    b.onclick = function () {
-      if (times.indexOf(p.start) < 0 || times.indexOf(p.end) < 0) { toast('この時間帯は選択肢にありません'); return; }
-      $('st').value = p.start; $('en').value = p.end;
-      toast(p.label + ' を選びました');
-    };
-    pr.appendChild(b);
-  });
-
   const mn = $('menus');
   const opts = [''].concat(data.menus);
   function drawMenus() {
@@ -335,6 +389,7 @@ function initForm() {
   $('unsel').onclick = function () { sel.clear(); render(); };
   $('tabA').onclick = function () { listMode = 'active'; renderList(); };
   $('tabC').onclick = function () { listMode = 'cancel'; renderList(); };
+  $('tabM').onclick = function () { listMode = 'msg'; renderList(); };
   $('prev').onclick = function () { view.m--; if (view.m < 1) { view.m = 12; view.y--; } render(); };
   $('next').onclick = function () { view.m++; if (view.m > 12) { view.m = 1; view.y++; } render(); };
 }

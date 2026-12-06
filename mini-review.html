@@ -492,11 +492,14 @@ function showDone(r, name, tel, note) {
   $('app').innerHTML = '';
   const c = document.createElement('div');
   c.className = 'card done';
-  c.innerHTML = '<div class="big">🎉</div><h1>ご予約が確定しました</h1><table class="sum-t"></table>'
-    + '<p class="hint" style="margin-top:16px">LINEにも確定のお知らせをお送りしました。<br>このページを閉じて、LINEにお戻りください。</p>'
+  c.innerHTML = '<div class="big">🎉</div><h1>ご予約が確定しました</h1>'
+    + '<div style="font-size:13px;color:var(--sub)">予約番号</div><div id="doneNo" style="font-size:44px;font-weight:bold;color:var(--brown);letter-spacing:3px;margin-bottom:14px"></div>'
+    + '<table class="sum-t"></table>'
+    + '<p class="hint" style="margin-top:16px">予約番号入りのカードをLINEにもお送りしました。<br>ご来店時に予約番号をお伝えください。</p>'
     + '<p class="hint">キャンセルは、この予約画面をもう一度開くと「ご予約中」の右のボタンからできます。</p>';
+  c.querySelector('#doneNo').textContent = r.id;
   const t = c.querySelector('table');
-  [['予約番号', r.id], ['ご予約', r.menu], ['日時', r.dateLabel + ' ' + r.start + '〜' + r.end], ['お名前', name + ' 様'], ['電話番号', tel]]
+  [['ご予約', r.menu], ['日時', r.dateLabel + ' ' + r.start + '〜' + r.end], ['お名前', name + ' 様'], ['電話番号', tel]]
     .concat(note ? [['ご要望', note]] : []).forEach(function (x) {
       const tr = document.createElement('tr');
       const a = document.createElement('td'); a.textContent = x[0];
