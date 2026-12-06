@@ -53,6 +53,7 @@
   .rl a { color:var(--brand-d); }
   .tabs { display:flex; gap:6px; margin-bottom:6px; flex-wrap:wrap; }
   .rl .no { display:inline-block; background:#f4eef0; color:var(--txt); font-size:11px; border-radius:6px; padding:1px 6px; margin-left:6px; font-weight:normal; }
+  .rl .dbtn { color:#d33; border-color:#f0c0c0; margin-left:6px; }
   .rl .mbtn { float:right; border:1px solid #e2d6d9; background:#fff; border-radius:8px; padding:5px 10px; font-size:12px; color:var(--brand-d); }
   .pick { display:flex; align-items:center; gap:10px; padding:9px 2px; border-top:1px solid var(--line); font-size:14px; }
   .pick:first-of-type { border-top:none; }
@@ -60,7 +61,7 @@
   .pick small { color:var(--sub); }
   textarea.msg { width:100%; min-height:120px; font-size:16px; font-family:inherit; padding:10px; border-radius:10px; border:1px solid #e2d6d9; resize:vertical; }
   #askBg { position:fixed; inset:0; background:rgba(0,0,0,.4); display:none; align-items:center; justify-content:center; z-index:20; padding:16px; }
-  #askBox { background:#fff; border-radius:16px; padding:18px 16px 14px; width:100%; max-width:380px; }
+  #askBox { background:#fff; border-radius:16px; padding:18px 16px 14px; width:100%; max-width:380px; max-height:90vh; overflow:auto; }
   #askMsg { margin:0 0 6px; font-size:15px; line-height:1.7; white-space:pre-line; }
   #askBox .btn { margin-top:10px; }
   .msg { text-align:center; padding:28px 16px; line-height:1.8; white-space:pre-line; }
@@ -105,7 +106,7 @@
 </main>
 <div id="toast"></div>
 <div id="loading">読み込み中…</div>
-<div id="askBg"><div id="askBox"><p id="askMsg"></p><button class="btn main" id="askYes">削除する</button><button class="btn plain" id="askNo">やめる</button></div></div>
+<div id="askBg"><div id="askBox"><h3 id="askTitle" style="display:none"></h3><p id="askMsg"></p><label id="askChkRow" class="pick" style="display:none"><input type="checkbox" id="askChk"><span id="askChkLabel"></span></label><button class="btn main" id="askYes">削除する</button><button class="btn plain" id="askNo">やめる</button></div></div>
 
 <script src="config.js"></script>
 <script>
@@ -134,10 +135,17 @@ function showMessage(text) {
 }
 
 // LINEのブラウザでは confirm() が出ないことがあるので、画面内の確認ボックスを使う
-function ask(msg, yesLabel) {
+function ask(msg, yesLabel, opt) {
+  opt = opt || {};
   return new Promise(function (resolve) {
+    $('askTitle').style.display = opt.title ? 'block' : 'none';
+    $('askTitle').textContent = opt.title || '';
     $('askMsg').textContent = msg;
+    $('askChkRow').style.display = opt.check ? 'flex' : 'none';
+    $('askChkLabel').textContent = opt.check || '';
+    $('askChk').checked = !!opt.checked;
     $('askYes').textContent = yesLabel || '削除する';
+    $('askYes').style.background = opt.danger ? '#d33' : '';
     $('askBg').style.display = 'flex';
     const done = function (v) { $('askBg').style.display = 'none'; resolve(v); };
     $('askYes').onclick = function () { done(true); };
@@ -188,14 +196,39 @@ function renderList() {
     const e = document.createElement('div');
     e.className = 'rl' + (cx ? ' cx' : '');
     const tel = r.tel ? '<a href="tel:' + esc(r.tel.replace(/[^0-9+]/g, '')) + '">☎ ' + esc(r.tel) + '</a>' : '';
-    e.innerHTML = (cx ? '' : '<button class="mbtn">✉ 送る</button>')
+    e.innerHTML = (cx ? '' : '<button class="mbtn dbtn">🗑 削除</button><button class="mbtn">✉ 送る</button>')
       + '<div class="when">' + fmt(r.date) + ' ' + r.start + '〜' + r.end + (r.id ? '<span class="no">No.' + esc(r.id) + '</span>' : '') + (cx ? '<span class="cxtag">キャンセル</span>' : '') + '</div>'
       + '<div class="who">' + esc(r.name) + ' 様　' + '</div>'
       + '<div class="sub">' + esc(r.menu) + (tel ? '　' + tel : '') + '</div>'
+      + (r.addr ? '<div class="sub">🏠 ' + (r.zip ? '〒' + esc(r.zip) + ' ' : '') + esc(r.addr) + '</div>' : '')
       + (r.note ? '<div class="sub">📝 ' + esc(r.note) + '</div>' : '');
-    if (!cx) e.querySelector('.mbtn').onclick = function () { msgSel.clear(); msgSel.add(r.id); listMode = 'msg'; renderList(); };
+    if (!cx) {
+      e.querySelector('.mbtn:not(.dbtn)').onclick = function () { msgSel.clear(); msgSel.add(r.id); listMode = 'msg'; renderList(); };
+      e.querySelector('.dbtn').onclick = function () { deleteResv(r); };
+    }
     box.appendChild(e);
   });
+}
+
+// ---------- 予約の削除（内容を見せて、本当に削除してよいか確認） ----------
+async function deleteResv(r) {
+  const lines = [
+    '予約番号：' + r.id,
+    '日時：' + fmt(r.date) + ' ' + r.start + '〜' + r.end,
+    'お名前：' + r.name + ' 様',
+    r.tel ? '電話：' + r.tel : '',
+    r.addr ? 'お住まい：' + (r.zip ? '〒' + r.zip + ' ' : '') + r.addr : '',
+    '内容：' + r.menu,
+    r.note ? 'ご要望：' + r.note : '',
+  ].filter(Boolean);
+  const ok = await ask(lines.join('\n') + '\n\nこの予約を本当に削除してよろしいですか？\n（削除するとこの時間は空きに戻ります）', '削除する',
+    { title: '⚠ 予約の削除', check: 'お客様にLINEでキャンセルのお知らせを送る', checked: true, danger: true });
+  if (!ok) return;
+  const notify = $('askChk').checked;
+  let res;
+  try { res = await call('adminCancelResv', r.id, notify); } catch (e) { return; }
+  toast('予約を削除しました' + (notify ? (res.notified ? '（お客様にお知らせしました）' : '（お知らせは送れませんでした）') : ''));
+  await load();
 }
 
 // ---------- 予約中のお客様にメッセージ ----------

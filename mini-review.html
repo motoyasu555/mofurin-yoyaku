@@ -69,6 +69,9 @@
   input.tx:focus, textarea:focus { outline:none; border-color:var(--caramel); }
   input.tx.bad { border-color:var(--err); }
   .err { color:var(--err); font-size:13px; margin-top:4px; display:none; }
+  .ziprow { display:flex; gap:8px; }
+  .ziprow input { flex:1; min-width:0; }
+  .ziprow button { flex:none; border:2px solid var(--caramel); background:#fff; color:var(--brown); border-radius:12px; padding:0 14px; font-size:14px; font-weight:bold; font-family:inherit; }
   textarea { min-height:84px; }
   .notice { background:#fff7e6; border-radius:12px; padding:10px 12px; font-size:13px; margin-top:12px; color:#6b5235; }
 
@@ -163,6 +166,13 @@
     <label class="f" for="tel">電話番号<span class="req">必須</span></label>
     <input class="tx" id="tel" type="tel" inputmode="tel" autocomplete="tel" placeholder="例：090-1234-5678" maxlength="20">
     <div class="err" id="telErr">電話番号を正しく入力してください（例：090-1234-5678）。</div>
+    <label class="f" for="zip">郵便番号<span class="req">必須</span></label>
+    <div class="ziprow"><input class="tx" id="zip" inputmode="numeric" autocomplete="postal-code" placeholder="例：123-4567" maxlength="8"><button type="button" id="zipBtn">住所を表示</button></div>
+    <div class="err" id="zipErr">郵便番号を7桁で入力してください。</div>
+    <label class="f" for="addr">都道府県・市区町村<span class="req">必須</span></label>
+    <input class="tx" id="addr" autocomplete="address-level2" placeholder="郵便番号を入れると自動で表示されます" maxlength="60">
+    <div class="err" id="addrErr">都道府県・市区町村を入力してください。</div>
+    <p class="hint" id="zipHint">番地は不要です。おおよその地域を確認するためにお伺いしています。</p>
     <label class="f" for="note">ご要望・ご質問<span class="opt">任意</span></label>
     <textarea id="note" maxlength="300" placeholder="例：お迎えの相談をしたいです／〇〇ちゃんに会いたいです／2名で伺います"></textarea>
     <div class="notice" id="notice" style="display:none"></div>
@@ -401,15 +411,39 @@ function renderTimes() {
   });
 }
 
+function zipDigits(v) { return normTel(v).replace(/[^0-9]/g, ''); }
 function infoOk(show) {
   const nOk = !!$('name').value.trim();
   const tOk = telOk($('tel').value);
+  const zOk = zipDigits($('zip').value).length === 7;
+  const aOk = !!$('addr').value.trim();
   if (show) {
     $('name').classList.toggle('bad', !nOk); $('nameErr').style.display = nOk ? 'none' : 'block';
     $('tel').classList.toggle('bad', !tOk); $('telErr').style.display = tOk ? 'none' : 'block';
+    $('zip').classList.toggle('bad', !zOk); $('zipErr').style.display = zOk ? 'none' : 'block';
+    $('addr').classList.toggle('bad', !aOk); $('addrErr').style.display = aOk ? 'none' : 'block';
   }
-  return nOk && tOk;
+  return nOk && tOk && zOk && aOk;
 }
+
+// ---------- 郵便番号から都道府県・市区町村を表示 ----------
+let zipDone = '';
+async function lookupZip(force) {
+  const z = zipDigits($('zip').value);
+  if (z.length !== 7) { if (force) { infoOk(true); toast('郵便番号を7桁で入力してください'); } return; }
+  if (z === zipDone && !force) return;
+  zipDone = z;
+  $('zipHint').textContent = '住所を調べています…';
+  let r;
+  try { r = await call('bookZip', z); } catch (e) { $('zipHint').textContent = '見つからない場合は、都道府県・市区町村を直接入力してください。'; return; }
+  $('zip').value = r.zip;
+  $('addr').value = r.pref + r.city;
+  $('zipHint').textContent = '✓ ' + r.pref + r.city + '（違う場合は直接直してください。番地は不要です）';
+  infoOk($('addr').classList.contains('bad') || $('zip').classList.contains('bad'));
+  renderSteps();
+}
+$('zip').addEventListener('input', function () { if (zipDigits($('zip').value).length === 7) lookupZip(false); });
+$('zipBtn').onclick = function () { lookupZip(true); };
 
 function renderBar() {
   renderSteps();
@@ -436,6 +470,7 @@ function openSheet() {
     ['日時', jp(date) + ' ' + time + '〜' + endOf(time)],
     ['お名前', $('name').value.trim() + ' 様'],
     ['電話番号', normTel($('tel').value)],
+    ['お住まい', '〒' + $('zip').value.trim() + '　' + $('addr').value.trim()],
   ];
   if ($('note').value.trim()) rows.push(['ご要望', $('note').value.trim()]);
   rows.forEach(function (r) {
@@ -450,7 +485,7 @@ function openSheet() {
 function closeSheet() { $('sheet').classList.remove('show'); setTimeout(function () { $('sheetBg').style.display = 'none'; }, 250); }
 
 $('go').onclick = function () {
-  if (!infoOk(true)) { scrollTo('cInfo'); toast('お名前と電話番号を入力してください'); return; }
+  if (!infoOk(true)) { scrollTo('cInfo'); toast('お客様情報の必須項目を入力してください'); return; }
   openSheet();
 };
 $('back').onclick = closeSheet;
@@ -466,19 +501,20 @@ $('cxYes').onclick = async function () {
   toast(r.ok ? 'キャンセルしました。\nLINEにもお知らせをお送りしました。' : r.error);
   await load();
 };
-['name', 'tel'].forEach(function (id) { $(id).addEventListener('input', function () { if ($(id).classList.contains('bad')) infoOk(true); renderSteps(); }); });
+['name', 'tel', 'zip', 'addr'].forEach(function (id) { $(id).addEventListener('input', function () { if ($(id).classList.contains('bad')) infoOk(true); renderSteps(); }); });
 
 $('submit').onclick = async function () {
   const name = $('name').value.trim(), tel = normTel($('tel').value), note = $('note').value.trim();
+  const zip = $('zip').value.trim(), addr = $('addr').value.trim();
   busy(true, '予約しています…');
   let r;
   try {
-    r = await call('bookSubmit', menu.name, date, time, note, name, tel);
+    r = await call('bookSubmit', menu.name, date, time, note, name, tel, zip, addr);
   } catch (e) { return; }
   closeSheet();
   if (r.ok) {
-    try { localStorage.setItem('mofurin_guest', JSON.stringify({ name: name, tel: tel })); } catch (e) {}
-    showDone(r, name, tel, note);
+    try { localStorage.setItem('mofurin_guest', JSON.stringify({ name: name, tel: tel, zip: zip, addr: addr })); } catch (e) {}
+    showDone(r, name, tel, note, zip, addr);
     return;
   }
   toast(r.error);
@@ -486,7 +522,7 @@ $('submit').onclick = async function () {
   await load();
 };
 
-function showDone(r, name, tel, note) {
+function showDone(r, name, tel, note, zip, addr) {
   $('steps').innerHTML = '';
   document.querySelector('.bar').style.display = 'none';
   $('app').innerHTML = '';
@@ -499,7 +535,7 @@ function showDone(r, name, tel, note) {
     + '<p class="hint">キャンセルは、この予約画面をもう一度開くと「ご予約中」の右のボタンからできます。</p>';
   c.querySelector('#doneNo').textContent = r.id;
   const t = c.querySelector('table');
-  [['ご予約', r.menu], ['日時', r.dateLabel + ' ' + r.start + '〜' + r.end], ['お名前', name + ' 様'], ['電話番号', tel]]
+  [['ご予約', r.menu], ['日時', r.dateLabel + ' ' + r.start + '〜' + r.end], ['お名前', name + ' 様'], ['電話番号', tel], ['お住まい', '〒' + zip + '　' + addr]]
     .concat(note ? [['ご要望', note]] : []).forEach(function (x) {
       const tr = document.createElement('tr');
       const a = document.createElement('td'); a.textContent = x[0];
@@ -514,7 +550,7 @@ $('prev').onclick = function () { view.m--; if (view.m < 1) { view.m = 12; view.
 $('next').onclick = function () { view.m++; if (view.m > 12) { view.m = 1; view.y++; } renderCal(); };
 
 // 前回入力したお名前・電話番号を自動入力
-try { const g = JSON.parse(localStorage.getItem('mofurin_guest') || '{}'); if (g.name) $('name').value = g.name; if (g.tel) $('tel').value = g.tel; } catch (e) {}
+try { const g = JSON.parse(localStorage.getItem('mofurin_guest') || '{}'); if (g.name) $('name').value = g.name; if (g.tel) $('tel').value = g.tel; if (g.zip) { $('zip').value = g.zip; zipDone = zipDigits(g.zip); } if (g.addr) $('addr').value = g.addr; } catch (e) {}
 
 // ---------- 友だち追加の確認（LINEログインで開いたときだけ） ----------
 async function checkFriend() {
